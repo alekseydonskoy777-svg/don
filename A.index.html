@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover, maximum-scale=1.0, minimum-scale=1.0" />
+  <meta name="theme-color" content="#25d366" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>WhatsApp-чат</title>
+  <link rel="manifest" href="manifest.json" />
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    html, body {
+      height: 100vh;
+      width: 100vw;
+      font-family: 'Roboto', sans-serif;
+      background: #e9edef;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+    }
+    .header {
+      background: #075e54;
+      color: white;
+      padding: 15px;
+      text-align: center;
+      font-weight: 500;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+    }
+    .chat-container {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: white;
+      border-top: 1px solid #ddd;
+    }
+    .setup {
+      padding: 20px;
+      background: white;
+      border-bottom: 1px solid #ddd;
+      text-align: center;
+    }
+    .setup input {
+      padding: 12px;
+      width: 85%;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      margin: 10px 0;
+      outline: none;
+    }
+    .setup input:focus {
+      border-color: #25d366;
+    }
+    .setup button {
+      padding: 12px 20px;
+      background: #25d366;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    #messages {
+      flex: 1;
+      padding: 10px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .message {
+      max-width: 75%;
+      padding: 10px;
+      border-radius: 15px;
+      line-height: 1.3;
+      font-size: 15px;
+      display: flex;
+      flex-direction: column;
+      word-break: break-word;
+    }
+    .you {
+      background: #dcf8c6;
+      align-self: flex-end;
+    }
+    .friend {
+      background: white;
+      align-self: flex-start;
+      border: 1px solid #ddd;
+    }
+    .sender {
+      font-weight: 500;
+      color: #333;
+      font-size: 13px;
+      margin-bottom: 4px;
+    }
+    .time {
+      font-size: 11px;
+      color: #999;
+      text-align: right;
+      margin-top: 4px;
+    }
+    #input-area {
+      padding: 10px;
+      background: #f0f0f0;
+      flex-shrink: 0;
+      display: flex;
+      gap: 8px;
+      align-items: flex-end;
+    }
+    #message-input {
+      flex: 1;
+      padding: 10px;
+      border: 1px solid #ddd;
+      border-radius: 20px;
+      outline: none;
+      resize: none;
+      max-height: 100px;
+      font-family: 'Roboto', sans-serif;
+    }
+    #message-input:focus {
+      border-color: #25d366;
+    }
+    #send-btn {
+      width: 44px;
+      height: 44px;
+      background: #25d366;
+      color: white;
+      border: none;
+      border-radius: 50%;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      user-select: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">💬 WhatsApp-чат</div>
+  <div class="setup">
+    <input type="text" id="nickname" placeholder="Ваш ник" autocomplete="off" />
+    <button id="join-btn">Войти</button>
+  </div>
+  <div class="chat-container" style="display:none;">
+    <div id="messages">
+      <div style="text-align:center; padding:20px; color:#666;">Смс...</div>
+    </div>
+    <div id="input-area">
+      <textarea id="message-input" placeholder="Сообщение..." disabled rows="1"></textarea>
+      <button id="send-btn" disabled>➤</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-app.js";
+    import { getDatabase, ref, push, query, limitToLast, onChildAdded } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyAZw8Evh4wYV5xhAUMSSkXT6gya-HMawaI",
+      databaseURL: "https://whatsapp-chat-demo-default-rtdb.europe-west1.firebasedatabase.app",
+      projectId: "whatsapp-chat-demo"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    const messagesRef = ref(db, "whatsapp_chat");
+
+    const messagesDiv = document.getElementById("messages");
+    const nicknameInput = document.getElementById("nickname");
+    const joinBtn = document.getElementById("join-btn");
+    const messageInput = document.getElementById("message-input");
+    const sendBtn = document.getElementById("send-btn");
+    const setupDiv = document.querySelector(".setup");
+    const chatContainer = document.querySelector(".chat-container");
+    let myNick = "";
+
+    joinBtn.addEventListener("click", joinChat);
+    nicknameInput.addEventListener("keypress", (e) => { if (e.key === "Enter") joinChat(); });
+
+    function joinChat() {
+      myNick = nicknameInput.value.trim();
+      if (!myNick) return alert("Введите ник!");
+      setupDiv.style.display = "none";
+      chatContainer.style.display = "flex";
+      messageInput.disabled = false;
+      sendBtn.disabled = false;
+      loadMessages();
+      messageInput.focus();
+    }
+
+    function loadMessages() {
+      const recentMessagesQuery = query(messagesRef, limitToLast(50));
+      onChildAdded(recentMessagesQuery, (snap) => {
+        if (messagesDiv.querySelector('div[style*="text-align:center"]')) {
+          messagesDiv.innerHTML = "";
+        }
+        addMsg(snap.val());
+        messagesDiv.scrollTop = messagesDiv.scrollHeight;
+      });
+    }
+
+    function addMsg(msg) {
+      const el = document.createElement("div");
+      el.classList.add("message", msg.nick === myNick ? "you" : "friend");
+      el.innerHTML = "";
+      if (msg.nick !== myNick) {
+        el.innerHTML += `<div class="sender">${escapeHtml(msg.nick)}</div>`;
+      }
+      el.innerHTML += `${escapeHtml(msg.text)}<div class="time">${new Date(msg.timestamp).toLocaleTimeString("ru-RU", { hour: '2-digit', minute: '2-digit' })}</div>`;
+      messagesDiv.appendChild(el);
+    }
+
+    function sendMsg() {
+      const text = messageInput.value.trim();
+      if (!text || !myNick) return;
+      push(messagesRef, { nick: myNick, text, timestamp: Date.now() });
+      messageInput.value = "";
+      messageInput.focus();
+      if ('vibrate' in navigator) navigator.vibrate(50);
+    }
+
+    sendBtn.addEventListener("click", sendMsg);
+    messageInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        sendMsg();
+      }
+    });
+
+    // Escape HTML special chars for safety
+    function escapeHtml(text) {
+      const p = document.createElement("p");
+      p.textContent = text;
+      return p.innerHTML;
+    }
+
+    // PWA install prompt handling
+    let deferredPrompt;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      console.log("PWA install available!");
+    });
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').then(() => console.log("Service Worker registered")).catch(console.error);
+    }
+  </script>
+</body>
+</html>
